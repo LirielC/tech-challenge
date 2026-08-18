@@ -3,6 +3,7 @@ using Desafio.Api.Api.Middlewares;
 using Desafio.Api.Aplicacao;
 using Desafio.Api.Dominio;
 using Desafio.Api.Infraestrutura;
+using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,11 +13,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
+builder.Services.AddHttpLogging();
 
 builder.Services.AddDbContext<AppDbContext>(opcoes =>
     opcoes.UseNpgsql(builder.Configuration.GetConnectionString("Postgres")));
 
 builder.Services.AddScoped<PlanoServico>();
+builder.Services.AddScoped<BeneficiarioServico>();
 
 // A interface web roda em outra origem (porta 4200) e o navegador bloqueia a chamada sem isto.
 builder.Services.AddCors(opcoes => opcoes.AddPolicy(
@@ -49,6 +52,7 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+app.UseHttpLogging();
 app.UseMiddleware<TratamentoDeErroMiddleware>();
 
 app.UseCors(PoliticaDaWeb);

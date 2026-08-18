@@ -1,0 +1,12 @@
+{
+  "identificador": "lirielc",
+  "nome": "Liriel C",
+  "email": "lirielc@exemplo.com",
+  "imagem_api": "lirielc/desafio-4tech-api:1.0.0",
+  "imagem_web": "lirielc/desafio-4tech-web:1.0.0",
+  "stack": [
+    "dotnet-10",
+    "postgres-17",
+    "angular-20"
+  ]
+}

@@ -1,0 +1,74 @@
+<div class="modal-overlay">
+  <div class="cartao-modal">
+    <header class="cabecalho">
+      <h2>{{ beneficiarioParaEditar ? 'Editar Beneficiário' : 'Novo Beneficiário' }}</h2>
+      <button type="button" class="btn-fechar" (click)="fechar()">✕</button>
+    </header>
+
+    @if (erro()) {
+      <p class="aviso erro">{{ erro() }}</p>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <div class="campo">
+        <label for="nome_completo">Nome Completo *</label>
+        <input id="nome_completo" type="text" formControlName="nome_completo" placeholder="Ex: Maria Aparecida da Silva" />
+        @if (form.controls.nome_completo.touched && form.controls.nome_completo.hasError('required')) {
+          <span class="erro-campo">Preencha o nome completo.</span>
+        } @else if (form.controls.nome_completo.touched && form.controls.nome_completo.invalid) {
+          <span class="erro-campo">Nome deve ter entre 3 e 120 caracteres.</span>
+        }
+      </div>
+
+      <div class="campo">
+        <label for="cpf">CPF (somente números) *</label>
+        <input id="cpf" type="text" formControlName="cpf" placeholder="11 dígitos" maxLength="11" />
+        @if (form.controls.cpf.touched && form.controls.cpf.hasError('required')) {
+          <span class="erro-campo">Preencha o CPF.</span>
+        } @else if (form.controls.cpf.touched && form.controls.cpf.invalid) {
+          <span class="erro-campo">CPF precisa ter 11 dígitos numéricos válidos.</span>
+        }
+      </div>
+
+      <div class="campo">
+        <label for="data_nascimento">Data de Nascimento *</label>
+        <input id="data_nascimento" type="date" formControlName="data_nascimento" />
+        @if (form.controls.data_nascimento.touched && form.controls.data_nascimento.hasError('required')) {
+          <span class="erro-campo">Preencha a data de nascimento.</span>
+        } @else if (form.controls.data_nascimento.touched && form.controls.data_nascimento.hasError('dataFutura')) {
+          <span class="erro-campo">A data de nascimento precisa ser no passado.</span>
+        }
+      </div>
+
+      <div class="campo">
+        <label for="plano_id">Plano de Saúde *</label>
+        <select id="plano_id" formControlName="plano_id">
+          <option value="">Selecione um plano...</option>
+          @for (plano of planos(); track plano.id) {
+            <option [value]="plano.id">{{ plano.nome }} (ANS: {{ plano.codigo_registro_ans }})</option>
+          }
+        </select>
+        @if (form.controls.plano_id.touched && form.controls.plano_id.invalid) {
+          <span class="erro-campo">Selecione um plano válido.</span>
+        }
+      </div>
+
+      @if (beneficiarioParaEditar) {
+        <div class="campo">
+          <label for="status">Situação *</label>
+          <select id="status" formControlName="status" (change)="aoMudarStatus($event)">
+            <option value="ATIVO">ATIVO</option>
+            <option value="INATIVO">INATIVO</option>
+          </select>
+        </div>
+      }
+
+      <div class="acoes">
+        <button type="button" class="btn-secundario" (click)="fechar()" [disabled]="salvando()">Cancelar</button>
+        <button type="submit" class="btn-primario" [disabled]="salvando()">
+          {{ salvando() ? 'Salvando...' : (beneficiarioParaEditar ? 'Atualizar' : 'Cadastrar') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

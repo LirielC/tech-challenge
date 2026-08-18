@@ -20,7 +20,7 @@ public class TratamentoDeErroMiddleware(RequestDelegate proximo, ILogger<Tratame
                 excecao.Erro,
                 excecao.Message);
 
-            await EscreverAsync(contexto, excecao.StatusCode, ErroResponse.De(excecao));
+            await EscreverAsync(contexto, StatusCodeDe(excecao), ErroResponse.De(excecao));
         }
         catch (Exception excecao)
         {
@@ -38,6 +38,15 @@ public class TratamentoDeErroMiddleware(RequestDelegate proximo, ILogger<Tratame
             await EscreverAsync(contexto, StatusCodes.Status500InternalServerError, resposta);
         }
     }
+
+    private static int StatusCodeDe(ExcecaoDeDominio excecao) => excecao switch
+    {
+        ValidacaoException => StatusCodes.Status400BadRequest,
+        NaoEncontradoException => StatusCodes.Status404NotFound,
+        ConflitoException => StatusCodes.Status409Conflict,
+        NaoProcessavelException => StatusCodes.Status422UnprocessableEntity,
+        _ => StatusCodes.Status500InternalServerError
+    };
 
     private static async Task EscreverAsync(HttpContext contexto, int statusCode, ErroResponse resposta)
     {

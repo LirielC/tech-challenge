@@ -214,19 +214,19 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Listar_sem_informar_tamanho_deve_devolver_20_itens_por_pagina()
+    public async Task Listar_sem_informar_tamanho_deve_devolver_10_itens_por_pagina()
     {
         await fixture.SemearBeneficiariosAsync(25);
 
         var corpo = await (await Client.GetAsync("/beneficiarios")).CorpoAsync();
 
-        Assert.Equal(20, corpo.GetProperty("dados").GetArrayLength());
-        Assert.Equal(20, corpo.GetProperty("tamanho").GetInt32());
+        Assert.Equal(10, corpo.GetProperty("dados").GetArrayLength());
+        Assert.Equal(10, corpo.GetProperty("tamanho").GetInt32());
         Assert.Equal(25, corpo.GetProperty("total").GetInt32());
     }
 
     [Fact]
-    public async Task Atualizar_dados_de_beneficiario_inativo_deve_devolver_200()
+    public async Task Atualizar_dados_de_beneficiario_inativo_deve_devolver_409()
     {
         var beneficiario = (await fixture.SemearBeneficiariosAsync(
             1, Planos.Bronze, "INATIVO", 500)).Single();
@@ -239,9 +239,211 @@ public class BeneficiariosTests(ApiFixture fixture) : IAsyncLifetime
             Status = "INATIVO"
         }));
 
+        Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reativar_beneficiario_inativo_sem_alterar_dados_deve_devolver_200()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(
+            1, Planos.Bronze, "INATIVO", 600)).Single();
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = beneficiario.NomeCompleto,
+            DataNascimento = beneficiario.DataNascimento.ToString("yyyy-MM-dd"),
+            PlanoId = beneficiario.PlanoId,
+            Status = "ATIVO"
+        }));
+
         Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
 
         var corpo = await resposta.CorpoAsync();
-        Assert.Equal("Nome Corrigido do Inativo", corpo.GetProperty("nome_completo").GetString());
+        Assert.Equal("ATIVO", corpo.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Criar_com_cpf_com_digitos_repetidos_deve_devolver_400()
+    {
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(CorpoDeCriacao("11111111111")));
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Criar_com_data_nascimento_futura_deve_devolver_400()
+    {
+        var corpo = new
+        {
+            NomeCompleto = "Maria Aparecida da Silva",
+            Cpf = "52998224725",
+            DataNascimento = "2099-01-01",
+            PlanoId = Planos.Bronze
+        };
+
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(corpo));
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Criar_com_cpf_invalido_deve_devolver_erro_estruturado()
+    {
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(CorpoDeCriacao("52998224724")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+
+        var corpo = await resposta.CorpoAsync();
+        Assert.Equal("ValidacaoInvalida", corpo.GetProperty("erro").GetString());
+        Assert.Contains(
+            corpo.GetProperty("detalhes").EnumerateArray(),
+            detalhe => detalhe.GetProperty("campo").GetString() == "cpf");
+    }
+
+    [Fact]
+    public async Task Criar_deve_ignorar_campos_sob_responsabilidade_do_servidor()
+    {
+        var idEnviado = Guid.NewGuid();
+        var resposta = await Client.PostAsync("/beneficiarios", Http.Json(new
+        {
+            Id = idEnviado,
+            NomeCompleto = "Maria Aparecida da Silva",
+            Cpf = "52998224725",
+            DataNascimento = "1990-05-12",
+            Status = "INATIVO",
+            PlanoId = Planos.Bronze,
+            DataCadastro = "2000-01-01T00:00:00Z"
+        }));
+
+        Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
+
+        var corpo = await resposta.CorpoAsync();
+        Assert.NotEqual(idEnviado, corpo.GetProperty("id").GetGuid());
+        Assert.Equal("ATIVO", corpo.GetProperty("status").GetString());
+        Assert.NotEqual(DateTime.Parse("2000-01-01T00:00:00Z"), corpo.GetProperty("data_cadastro").GetDateTime());
+    }
+
+    [Fact]
+    public async Task Atualizar_deve_ignorar_cpf_enviado()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(1)).Single();
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = "Nome Atualizado",
+            Cpf = "71428793860",
+            DataNascimento = "1985-03-20",
+            PlanoId = Planos.Ouro,
+            Status = "ATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        Assert.Equal(beneficiario.Cpf, (await resposta.CorpoAsync()).GetProperty("cpf").GetString());
+    }
+
+    [Fact]
+    public async Task Criar_apontando_para_plano_excluido_deve_devolver_422()
+    {
+        var criacao = await Client.PostAsync("/planos", Http.Json(new
+        {
+            Nome = "Plano Temporariamente Excluido",
+            CodigoRegistroAns = "900001"
+        }));
+        var planoId = (await criacao.CorpoAsync()).GetProperty("id").GetGuid();
+        await Client.DeleteAsync($"/planos/{planoId}");
+
+        var resposta = await Client.PostAsync(
+            "/beneficiarios",
+            Http.Json(CorpoDeCriacao("39053344705", planoId)));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Atualizar_com_dados_invalidos_deve_devolver_400()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(1)).Single();
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = "x",
+            DataNascimento = "2099-01-01",
+            PlanoId = Planos.Bronze,
+            Status = "ATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Criar_concorrente_com_mesmo_cpf_deve_criar_apenas_um_registro()
+    {
+        var corpo = Http.Json(CorpoDeCriacao("39053344705"));
+
+        var respostas = await Task.WhenAll(
+            Client.PostAsync("/beneficiarios", corpo),
+            Client.PostAsync("/beneficiarios", Http.Json(CorpoDeCriacao("39053344705"))));
+
+        Assert.Single(respostas, resposta => resposta.StatusCode == HttpStatusCode.Created);
+        Assert.Single(respostas, resposta => resposta.StatusCode == HttpStatusCode.Conflict);
+
+        var listagem = await (await Client.GetAsync("/beneficiarios?tamanho=50")).CorpoAsync();
+        Assert.Equal(1, listagem.GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task Listar_pagina_alem_do_total_deve_devolver_lista_vazia_e_total_correto()
+    {
+        await fixture.SemearBeneficiariosAsync(2);
+
+        var resposta = await Client.GetAsync("/beneficiarios?pagina=2&tamanho=2");
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var corpo = await resposta.CorpoAsync();
+        Assert.Equal(0, corpo.GetProperty("dados").GetArrayLength());
+        Assert.Equal(2, corpo.GetProperty("total").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("pagina=0&tamanho=10")]
+    [InlineData("pagina=1&tamanho=0")]
+    [InlineData("pagina=1&tamanho=101")]
+    public async Task Listar_com_paginacao_invalida_deve_devolver_400(string query)
+    {
+        var resposta = await Client.GetAsync($"/beneficiarios?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Listar_em_varias_paginas_deve_ser_estavel_sem_repetir_registros()
+    {
+        var semeados = await fixture.SemearBeneficiariosAsync(25);
+        var ids = new List<Guid>();
+
+        for (var pagina = 1; pagina <= 3; pagina++)
+        {
+            var corpo = await (await Client.GetAsync($"/beneficiarios?pagina={pagina}&tamanho=10")).CorpoAsync();
+            ids.AddRange(corpo.GetProperty("dados").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()));
+        }
+
+        Assert.Equal(semeados.Count, ids.Count);
+        Assert.Equal(semeados.Count, ids.Distinct().Count());
+        Assert.All(semeados, beneficiario => Assert.Contains(beneficiario.Id, ids));
+    }
+
+    [Fact]
+    public async Task Beneficiario_excluido_deve_rejeitar_atualizacao()
+    {
+        var beneficiario = (await fixture.SemearBeneficiariosAsync(1)).Single();
+        await Client.DeleteAsync($"/beneficiarios/{beneficiario.Id}");
+
+        var resposta = await Client.PutAsync($"/beneficiarios/{beneficiario.Id}", Http.Json(new
+        {
+            NomeCompleto = "Nao Deve Atualizar",
+            DataNascimento = "1990-05-12",
+            PlanoId = Planos.Bronze,
+            Status = "ATIVO"
+        }));
+
+        Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
     }
 }

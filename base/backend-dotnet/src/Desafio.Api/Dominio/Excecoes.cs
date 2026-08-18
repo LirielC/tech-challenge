@@ -15,29 +15,24 @@ public abstract class ExcecaoDeDominio : Exception
 
     public IReadOnlyList<DetalheErro> Detalhes { get; }
 
-    public abstract int StatusCode { get; }
 }
 
 public sealed class ValidacaoException(string mensagem, IReadOnlyList<DetalheErro>? detalhes = null)
     : ExcecaoDeDominio("ValidacaoInvalida", mensagem, detalhes)
 {
-    public override int StatusCode => StatusCodes.Status400BadRequest;
 }
 
 public sealed class NaoEncontradoException(string mensagem)
     : ExcecaoDeDominio("NaoEncontrado", mensagem, null)
 {
-    public override int StatusCode => StatusCodes.Status404NotFound;
 }
 
 public sealed class ConflitoException(string mensagem, IReadOnlyList<DetalheErro>? detalhes = null)
     : ExcecaoDeDominio("Conflito", mensagem, detalhes)
 {
-    public override int StatusCode => StatusCodes.Status409Conflict;
 }
 
 public sealed class NaoProcessavelException(string mensagem, IReadOnlyList<DetalheErro>? detalhes = null)
     : ExcecaoDeDominio("NaoProcessavel", mensagem, detalhes)
 {
-    public override int StatusCode => StatusCodes.Status422UnprocessableEntity;
 }

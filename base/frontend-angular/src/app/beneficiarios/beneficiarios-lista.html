@@ -1,0 +1,106 @@
+<section class="cartao">
+  <header class="cabecalho">
+    <div>
+      <h2>Beneficiários</h2>
+      <p class="subtitulo">Gerenciamento completo de beneficiários de planos de saúde</p>
+    </div>
+    <div class="acoes-cabecalho">
+      <button type="button" class="btn-primario" (click)="abrirNovo()">+ Novo Beneficiário</button>
+      <button type="button" class="btn-secundario" (click)="carregar()" [disabled]="carregando()">Recarregar</button>
+    </div>
+  </header>
+
+  <!-- Filtros combináveis -->
+  <div class="filtros-bar">
+    <div class="filtro-item">
+      <label for="filtroStatus">Situação:</label>
+      <select id="filtroStatus" [value]="statusFiltro()" (change)="alterarStatusFiltro($event)">
+        <option value="">Todas</option>
+        <option value="ATIVO">ATIVO</option>
+        <option value="INATIVO">INATIVO</option>
+      </select>
+    </div>
+
+    <div class="filtro-item">
+      <label for="filtroPlano">Plano de Saúde:</label>
+      <select id="filtroPlano" [value]="planoFiltro()" (change)="alterarPlanoFiltro($event)">
+        <option value="">Todos os Planos</option>
+        @for (plano of planos(); track plano.id) {
+          <option [value]="plano.id">{{ plano.nome }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (erro()) {
+    <p class="aviso erro">{{ erro() }}</p>
+  }
+
+  @if (carregando()) {
+    <p class="aviso">Carregando beneficiários...</p>
+  } @else if (beneficiarios().length === 0) {
+    <p class="aviso">Nenhum beneficiário encontrado com os filtros selecionados.</p>
+  } @else {
+    <table>
+      <thead>
+        <tr>
+          <th>Nome Completo</th>
+          <th>CPF</th>
+          <th>Data Nasc.</th>
+          <th>Situação</th>
+          <th>Plano de Saúde</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (b of beneficiarios(); track b.id) {
+          <tr>
+            <td>
+              <strong>{{ b.nome_completo }}</strong>
+            </td>
+            <td><code>{{ b.cpf }}</code></td>
+            <td>{{ b.data_nascimento }}</td>
+            <td>
+              <span class="badge" [class.ativo]="b.status === 'ATIVO'" [class.inativo]="b.status === 'INATIVO'">
+                {{ b.status }}
+              </span>
+            </td>
+            <td>{{ obterNomeDoPlano(b.plano_id) }}</td>
+            <td class="acoes-linha">
+              <button type="button" class="btn-acao btn-editar" (click)="editar(b)">Editar</button>
+              <button type="button" class="btn-acao btn-excluir" (click)="excluir(b)">Excluir</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <!-- Controles de paginação -->
+    <footer class="paginacao">
+      <div class="paginacao-info">
+        Mostrando {{ beneficiarios().length }} de {{ total() }} beneficiários (Página {{ pagina() }} de {{ totalPaginas() }})
+      </div>
+
+      <div class="paginacao-controles">
+        <label for="tamanhoPagina">Itens por página:</label>
+        <select id="tamanhoPagina" [value]="tamanho()" (change)="alterarTamanhoPagina($event)">
+          <option [value]="10">10</option>
+          <option [value]="20">20</option>
+          <option [value]="50">50</option>
+        </select>
+
+        <button type="button" (click)="paginaAnterior()" [disabled]="pagina() <= 1">Anterior</button>
+        <button type="button" (click)="proximaPagina()" [disabled]="pagina() * tamanho() >= total()">Próxima</button>
+      </div>
+    </footer>
+  }
+</section>
+
+<!-- Componente Modal de Formulário -->
+@if (exibindoForm()) {
+  <app-beneficiario-form
+    [beneficiarioParaEditar]="beneficiarioEmEdicao()"
+    (salvo)="aoSalvar()"
+    (cancelado)="fecharModal()"
+  />
+}

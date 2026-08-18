@@ -92,6 +92,18 @@ public class PlanosTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Criar_com_codigo_ja_usado_deve_devolver_409()
+    {
+        var resposta = await Client.PostAsync("/planos", Http.Json(new
+        {
+            Nome = "Outro Plano",
+            CodigoRegistroAns = "100001"
+        }));
+
+        Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
     public async Task Criar_com_dados_invalidos_deve_devolver_400_detalhando_os_campos()
     {
         var resposta = await Client.PostAsync("/planos", Http.Json(new
